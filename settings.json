@@ -6,7 +6,7 @@
   "max_bid_cap": 100,
   "return_wanted_pct": 25,
   "min_profit": 5,
-  "sales_tax_pct": 8,
+  "sales_tax_pct": 8.25,
   "selling_fee_pct": 13.25,
   "buyer_tax_pct": 8,
   "resale_postage": 5,
