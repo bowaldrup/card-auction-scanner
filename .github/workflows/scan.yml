@@ -1,0 +1,26 @@
+name: Scan auctions
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+concurrency: scan
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scanner.py
+        env:
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: |
+          git config user.name "auction-scanner"
+          git config user.email "actions@users.noreply.github.com"
+          [ -f seen.json ] || exit 0
+          git add DEALS.md seen.json
+          git diff --cached --quiet || (git commit -m "Update deals" && git pull --rebase && git push)

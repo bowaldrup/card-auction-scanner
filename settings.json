@@ -1,0 +1,21 @@
+{
+  "minutes_ahead": 90,
+  "searches": ["PSA 10 rookie prizm basketball", "PSA 10 rookie prizm football", "PSA 10 rookie topps chrome baseball"],
+  "category_id": "261328",
+  "min_value": 25,
+  "max_bid_cap": 100,
+  "return_wanted_pct": 25,
+  "min_profit": 5,
+  "sales_tax_pct": 8,
+  "selling_fee_pct": 13.25,
+  "buyer_tax_pct": 8,
+  "resale_postage": 5,
+  "default_shipping": 5,
+  "sold_price_cut_pct": 10,
+  "asking_price_cut_pct": 25,
+  "min_matching_listings": 4,
+  "current_bid_below_pct_of_max": 80,
+  "min_seller_feedback_pct": 98,
+  "min_seller_feedback_count": 25,
+  "lookups_per_run": 60
+}
