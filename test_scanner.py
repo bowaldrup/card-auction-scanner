@@ -52,4 +52,11 @@ class Tests(unittest.TestCase):
     def test_title_is_escaped(self):
         d = run([item("a", T)], BIN); d[0]["title"] = "@bob [x](http://e) <b>"
         self.assertNotIn("@bob", S.report(d)); self.assertNotIn("[x](", S.report(d))
+class Keys(unittest.TestCase):
+    def test_key_problems(self):
+        good = ("Me-app-PRD-abc-123", "PRD-abc-def")
+        for ids, want in (((good[1], good[0]), "swapped"), (("Me-app-SBX-abc", "SBX-abc"), "Sandbox"), ((good[0], "1234-dev"), "Dev ID"),
+                          (("x", good[1]), "App ID"), (good, "right shape")):
+            self.assertIn(want, S.key_problem(*ids))
+            self.assertNotIn(ids[0] + " ", S.key_problem(*ids) + " ")
 if __name__ == "__main__": unittest.main()

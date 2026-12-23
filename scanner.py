@@ -246,15 +246,36 @@ def open_issue(title, body):
         "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json"}), timeout=30).close()
 
 
+def key_problem(cid, sec):
+    """Say what looks wrong with the eBay keys, without ever printing them."""
+    c, k = cid.upper(), sec.upper()
+    if "-SBX-" in c or k.startswith("SBX-"):
+        return "These are Sandbox keys. Use the App ID and Cert ID from the Production keyset."
+    if c.startswith("PRD-") and "-PRD-" in k:
+        return "The two keys are swapped. EBAY_CLIENT_ID is the App ID and EBAY_CLIENT_SECRET is the Cert ID."
+    if "-PRD-" not in c:
+        return "EBAY_CLIENT_ID doesn't look like a Production App ID, which has -PRD- in the middle."
+    if not k.startswith("PRD-"):
+        return "EBAY_CLIENT_SECRET doesn't look like a Production Cert ID, which starts with PRD-. The Dev ID won't work."
+    return "The keys have the right shape. Check that both come from the same keyset, were copied in full, and that eBay shows the keyset as enabled."
+
+
 def main():
     s = json.loads((HERE / "settings.json").read_text())
-    cid, sec = os.environ.get("EBAY_CLIENT_ID"), os.environ.get("EBAY_CLIENT_SECRET")
+    cid, sec = (re.sub(r"\s", "", os.environ.get(k) or "") for k in ("EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET"))
     if not (cid and sec):
         if os.environ.get("GITHUB_EVENT_NAME") == "schedule":
             return print("No eBay keys yet, so this hourly run was skipped.")
         sys.exit("Add EBAY_CLIENT_ID and EBAY_CLIENT_SECRET first. See README.md.")
     now = datetime.now(timezone.utc)
-    ebay = Ebay(cid, sec, s["category_id"])
+    try:
+        ebay = Ebay(cid, sec, s["category_id"])
+    except urllib.error.HTTPError as e:
+        try:
+            why = re.sub(r"[^a-z_]", "", str(json.load(e).get("error", "")))
+        except (ValueError, AttributeError):
+            why = ""
+        sys.exit(f"eBay refused the sign-in ({e.code} {why}). {key_problem(cid, sec) if e.code in (400, 401) else 'Try again later.'}")
     deals, stats = scan(ebay, s, read_watchlist(HERE / "watchlist.csv"), now)
     seen_file = HERE / "seen.json"
     seen = json.loads(seen_file.read_text()) if seen_file.exists() else {}
