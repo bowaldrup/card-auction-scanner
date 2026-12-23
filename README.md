@@ -11,7 +11,7 @@ Checks eBay on a schedule for card auctions ending soon, works out a max bid tha
 
 ## Live mode
 
-Actions, Scan auctions, Run workflow, then enter 60 under Live mode. It scans every 30 seconds for that many minutes. Each hour uses roughly 400 to 500 of eBay's 5,000 daily calls.
+Actions, Scan auctions, Run workflow, then enter 60 under Live mode. It scans every 30 seconds for that many minutes. Each hour uses about 550 of eBay's 5,000 daily calls.
 
 ## Where the value comes from
 
