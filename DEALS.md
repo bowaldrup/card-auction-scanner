@@ -1,7 +1,5 @@
 # Auctions under your max bid
 
-Checked 115 auctions, priced 17 from listings, skipped 47 at the lookup limit, 0 errors, 63 eBay calls.
-
 ### Max bid $35: 2022 Panini Prizm Sam Howell &#35;306 Silver Prizm (RC) PSA 10 Gem Mint 💎!
 
 - Now $28.00 with 0 bids, ends 11:14 AM CST on Dec 23
