@@ -46,6 +46,12 @@ class Tests(unittest.TestCase):
     def test_page_lists_more_than_alerts(self):
         d = S.scan(Fake([item("a", T, bid=90, mins=300), item("b", T, mins=9999)], BIN), s, [], NOW)[0]
         self.assertEqual([(x["id"], x["under"]) for x in d], [("a", False)])
+    def test_live_scans_reuse_lookups(self):
+        f, memo, asked = Fake([item("a", T)], BIN), {}, []
+        real = f.search
+        f.search = lambda q, b, *a, **k: (asked.append(b), real(q, b))[1]
+        for _ in range(3): d = S.scan(f, s, [], NOW, memo)[0]
+        self.assertEqual((asked.count("FIXED_PRICE"), len(d)), (1, 1))
     def test_accents(self):
         a, b = (S.card(f"2018 Topps Chrome Ronald {n} Jr #193 PSA 10") for n in ("Acu\u00f1a", "Acuna"))
         self.assertTrue(S.same_card(a, b))

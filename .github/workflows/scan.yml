@@ -1,9 +1,12 @@
 name: Scan auctions
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17,47 * * * *"
   workflow_dispatch:
     inputs:
+      live_minutes:
+        description: "Live mode: scan every 30 seconds for this many minutes (up to 120)"
+        required: false
       preview_hours:
         description: "Preview this many hours ahead without alerts (leave blank for a normal scan)"
         required: false
@@ -14,18 +17,20 @@ concurrency: scan
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 135
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scanner.py
+      - run: |
+          git config user.name "auction-scanner"
+          git config user.email "actions@users.noreply.github.com"
+          python3 scanner.py
         env:
           EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
           EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
           GITHUB_TOKEN: ${{ github.token }}
+          LIVE_MINUTES: ${{ inputs.live_minutes }}
           PREVIEW_HOURS: ${{ inputs.preview_hours }}
       - run: |
-          git config user.name "auction-scanner"
-          git config user.email "actions@users.noreply.github.com"
           [ -f seen.json ] || exit 0
           git add DEALS.md seen.json deals.json
           git diff --cached --quiet || (git commit -m "Update deals" && git pull --rebase && git push)

@@ -1,6 +1,6 @@
 # Card auction scanner
 
-Checks eBay every hour for card auctions ending soon, works out a max bid that leaves your profit, and opens a GitHub issue for each new batch. It never bids. You place the bids yourself.
+Checks eBay on a schedule for card auctions ending soon, works out a max bid that leaves your profit, and opens a GitHub issue for each new batch. It never bids. You place the bids yourself.
 
 ## Set it up
 
@@ -8,6 +8,10 @@ Checks eBay every hour for card auctions ending soon, works out a max bid that l
 2. In this repository, open Settings, Secrets and variables, Actions. Add `EBAY_CLIENT_ID` (App ID) and `EBAY_CLIENT_SECRET` (Cert ID). Never put them in a file.
 3. Open Actions, Scan auctions, Run workflow.
 4. Install the GitHub phone app and turn on notifications to get alerts.
+
+## Live mode
+
+Actions, Scan auctions, Run workflow, then enter 60 under Live mode. It scans every 30 seconds for that many minutes. Each hour uses roughly 400 to 500 of eBay's 5,000 daily calls.
 
 ## Where the value comes from
 

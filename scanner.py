@@ -1,8 +1,8 @@
 """Finds eBay card auctions ending soon that sit below a profit-safe max bid.
 Read-only: it never places a bid."""
-import base64, csv, json, math, os, re, statistics, sys, time, unicodedata
+import base64, csv, json, math, os, re, statistics, subprocess, sys, time, unicodedata
 import urllib.error, urllib.parse, urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -148,9 +148,10 @@ def alertable(deals, s):
     return [d for d in deals if d["under"] and d["left"] <= s["minutes_ahead"]]
 
 
-def scan(ebay, s, watch, now):
+def scan(ebay, s, watch, now, memo=None):
     """Price every auction ending within the page's window. Only alertable() ones get sent."""
-    deals, stats, memo = {}, {"auctions": 0, "priced": 0, "skipped": 0, "errors": 0}, {}
+    deals, stats = {}, {"auctions": 0, "priced": 0, "skipped": 0, "errors": 0}
+    quiet, memo, looked = bool(memo), {} if memo is None else memo, 0
 
     def soon(q):
         try:
@@ -162,7 +163,7 @@ def scan(ebay, s, watch, now):
         out = []
         lefts = [m for m in (minutes_left(i, now) for i in found) if m is not None]
         in_time = [i for i in found if 2 < (minutes_left(i, now) or 0) <= horizon(s)]
-        print(f"{q!r}: {len(found)} auctions, {len(in_time)} ending in time, "
+        quiet or print(f"{q!r}: {len(found)} auctions, {len(in_time)} ending in time, "
               f"{sum(bool(JUNK.search(i.get('title', ''))) for i in in_time)} lots or junk, {sum(not trusted(i, s) for i in in_time)} low-feedback sellers, "
               f"soonest {min(lefts, default=0):.0f} min, latest {max(lefts, default=0) / 60:.0f} h")
         for i in found:
@@ -203,9 +204,10 @@ def scan(ebay, s, watch, now):
             continue
         q = " ".join([c["year"], *c["words"][:5], *sorted(c["parallel"]), *c["grade"]])
         if q not in memo:
-            if len(memo) >= s["lookups_per_run"]:
+            if looked >= s["lookups_per_run"]:
                 stats["skipped"] += 1
                 continue
+            looked += 1
             try:
                 memo[q] = ebay.search(q, "FIXED_PRICE", limit=100)
             except (urllib.error.URLError, TimeoutError) as e:
@@ -215,7 +217,7 @@ def scan(ebay, s, watch, now):
         asks = [money(x.get("price")) for x in memo[q] if x["itemId"] != item["itemId"]
                 and "AUCTION" not in x.get("buyingOptions", []) and not JUNK.search(x.get("title", "")) and same_card(c, card(x["title"]))]
         asks = [a for a in asks if a]
-        print(f"{item['title']!r}: {len(memo[q])} Buy It Now results for {q!r}, {len(asks)} match")
+        quiet or print(f"{item['title']!r}: {len(memo[q])} Buy It Now results for {q!r}, {len(asks)} match")
         if len(asks) < s["min_matching_listings"]:
             continue
         stats["priced"] += 1
@@ -275,6 +277,42 @@ def key_problem(cid, sec):
     return "The keys have the right shape. Check that both come from the same keyset, were copied in full, and that eBay shows the keyset as enabled."
 
 
+def sign_in(cid, sec, s):
+    try:
+        return Ebay(cid, sec, s["category_id"])
+    except urllib.error.HTTPError as e:
+        try:
+            why = re.sub(r"[^a-z_]", "", str(json.load(e).get("error", "")))
+        except (ValueError, AttributeError):
+            why = ""
+        sys.exit(f"eBay refused the sign-in ({e.code} {why}). {key_problem(cid, sec) if e.code in (400, 401) else 'Try again later.'}")
+
+
+def save(deals, stats, s, live_until):
+    """Write the page's data and send an alert for deals not seen before."""
+    now = datetime.now(timezone.utc)
+    seen_file = HERE / "seen.json"
+    seen = json.loads(seen_file.read_text()) if seen_file.exists() else {}
+    seen = {k: v for k, v in seen.items() if v > now.isoformat()}
+    fresh = [d for d in alertable(deals, s) if d["id"] not in seen]
+    (HERE / "DEALS.md").write_text("# Auctions under your max bid\n\n" + (report([d for d in deals if d["under"]]) or "Nothing under the limit right now.\n"))
+    (HERE / "deals.json").write_text(json.dumps({"scanned": now.isoformat(timespec="seconds"), "live_until": live_until and live_until.isoformat(timespec="seconds"),
+                                                 "stats": stats, "settings": s, "deals": deals}, indent=1))
+    if fresh:
+        open_issue(f"{len(fresh)} card auction{'s' if len(fresh) > 1 else ''} under your max bid", report(fresh[:25]))
+    seen.update({d["id"]: d["ends"].replace("Z", "+00:00") for d in fresh})
+    seen_file.write_text(json.dumps(seen, indent=1))
+
+
+def push():
+    """Live mode only: send results to the page between scans."""
+    git = lambda *a: subprocess.run(["git", *a], cwd=HERE).returncode
+    git("add", "DEALS.md", "seen.json", "deals.json")
+    if git("diff", "--cached", "--quiet"):
+        git("commit", "-qm", "Update deals (live)")
+        git("pull", "-q", "--rebase") or git("push", "-q")
+
+
 def main():
     s = json.loads((HERE / "settings.json").read_text())
     cid, sec = (re.sub(r"\s", "", os.environ.get(k) or "") for k in ("EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET"))
@@ -285,33 +323,31 @@ def main():
     preview = os.environ.get("PREVIEW_HOURS", "").strip()
     if preview:
         s["minutes_ahead"] = min(48, float(preview)) * 60
-    now = datetime.now(timezone.utc)
-    try:
-        ebay = Ebay(cid, sec, s["category_id"])
-    except urllib.error.HTTPError as e:
-        try:
-            why = re.sub(r"[^a-z_]", "", str(json.load(e).get("error", "")))
-        except (ValueError, AttributeError):
-            why = ""
-        sys.exit(f"eBay refused the sign-in ({e.code} {why}). {key_problem(cid, sec) if e.code in (400, 401) else 'Try again later.'}")
-    deals, stats = scan(ebay, s, read_watchlist(HERE / "watchlist.csv"), now)
-    seen_file = HERE / "seen.json"
-    seen = json.loads(seen_file.read_text()) if seen_file.exists() else {}
-    seen = {k: v for k, v in seen.items() if v > now.isoformat()}
-    fresh = [d for d in alertable(deals, s) if d["id"] not in seen]
-    note = (f"Checked {stats['auctions']} auctions, priced {stats['priced']} from listings, skipped {stats['skipped']} at the lookup limit, "
-            f"{stats['errors']} errors, {ebay.calls} eBay calls.")
-    print(note)
+    watch = read_watchlist(HERE / "watchlist.csv")
     if preview:
-        return print("PREVIEW, nothing saved or sent.\n" + report(alertable(deals, s)))
-    (HERE / "DEALS.md").write_text(f"# Auctions under your max bid\n\n{note}\n\n" + (report([d for d in deals if d["under"]]) or "Nothing under the limit right now.\n"))
-    (HERE / "deals.json").write_text(json.dumps({"scanned": now.isoformat(timespec="seconds"), "stats": stats, "settings": s, "deals": deals}, indent=1))
-    if fresh:
-        open_issue(f"{len(fresh)} card auction{'s' if len(fresh) > 1 else ''} under your max bid", report(fresh[:25]))
-    seen.update({d["id"]: d["ends"].replace("Z", "+00:00") for d in fresh})
-    seen_file.write_text(json.dumps(seen, indent=1))
-    if stats["errors"] and not stats["auctions"]:
-        sys.exit("Every search failed.")
+        return print("PREVIEW, nothing saved or sent.\n" + report(alertable(scan(sign_in(cid, sec, s), s, watch, datetime.now(timezone.utc))[0], s)))
+    live = min(120, float(os.environ.get("LIVE_MINUTES", "").strip() or 0))
+    start = time.monotonic()
+    until = datetime.now(timezone.utc) + timedelta(minutes=live)
+    ebay, signed_in, memo, pushed, last = sign_in(cid, sec, s), start, {}, 0, None
+    while True:
+        began = time.monotonic()
+        if began - signed_in > 3600:
+            ebay, signed_in, memo = sign_in(cid, sec, s), began, {}
+        deals, stats = scan(ebay, s, watch, datetime.now(timezone.utc), memo)
+        print(f"{stats} {ebay.calls} eBay calls", flush=True)
+        if stats["errors"] and not stats["auctions"] and not live:
+            sys.exit("Every search failed.")
+        if not stats["errors"]:
+            save(deals, stats, s, until if live else None)
+            now_bids = [(d["id"], d["bid"], d["max"]) for d in deals]
+            if live and (now_bids != last or began - pushed > 120):
+                push()
+                pushed, last = began, now_bids
+        wait = 30 if not stats["errors"] else 120
+        if time.monotonic() + wait > start + live * 60:
+            return
+        time.sleep(max(1, wait - (time.monotonic() - began)))
 
 
 if __name__ == "__main__":
