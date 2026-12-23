@@ -43,6 +43,9 @@ class Tests(unittest.TestCase):
             self.assertFalse(S.same_card(S.card(T), S.card(o)), o)
         for o in ("2023-24 Prizm Sam Testerson Silver RC #101 PSA GEM MT 10", "Sam Testerson Spurs 2023 Panini Prizm Silver PSA 10"):
             self.assertTrue(S.same_card(S.card(T), S.card(o)), o)
+    def test_accents(self):
+        a, b = (S.card(f"2018 Topps Chrome Ronald {n} Jr #193 PSA 10") for n in ("Acu\u00f1a", "Acuna"))
+        self.assertTrue(S.same_card(a, b))
     def test_watchlist(self):
         w = [("2023 Prizm Sam Testerson Silver PSA 10", [82, 76, 88])]
         d = run([item("a", T), item("c", T.replace("Silver", "Gold"))], [], w)

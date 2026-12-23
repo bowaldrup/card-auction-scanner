@@ -1,6 +1,6 @@
 """Finds eBay card auctions ending soon that sit below a profit-safe max bid.
 Read-only: it never places a bid."""
-import base64, csv, json, math, os, re, statistics, sys, time
+import base64, csv, json, math, os, re, statistics, sys, time, unicodedata
 import urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,7 +27,7 @@ JUNK = re.compile(r"\b(lots?|reprint|rp|custom|digital|facsimile|repack|breaks?|
 
 def card(title):
     """Break a listing title into the parts that decide what a card is worth."""
-    t = title.lower().replace("x-fractor", "xfractor")
+    t = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower().replace("x-fractor", "xfractor")
     grade = re.search(r"\b(psa|bgs|sgc|cgc)\s*(?:gem\s*)?(?:mint|mt|gem mt)?\s*(10|[1-9](?:\.5)?)\b(?![./]\d)", t)
     if grade:
         t = t[:grade.start()] + " " + t[grade.end():]
