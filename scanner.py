@@ -273,6 +273,9 @@ def main():
         if os.environ.get("GITHUB_EVENT_NAME") == "schedule":
             return print("No eBay keys yet, so this hourly run was skipped.")
         sys.exit("Add EBAY_CLIENT_ID and EBAY_CLIENT_SECRET first. See README.md.")
+    preview = os.environ.get("PREVIEW_HOURS", "").strip()
+    if preview:
+        s["minutes_ahead"] = min(48, float(preview)) * 60
     now = datetime.now(timezone.utc)
     try:
         ebay = Ebay(cid, sec, s["category_id"])
@@ -290,6 +293,8 @@ def main():
     note = (f"Checked {stats['auctions']} auctions, priced {stats['priced']} from listings, skipped {stats['skipped']} at the lookup limit, "
             f"{stats['errors']} errors, {ebay.calls} eBay calls.")
     print(note)
+    if preview:
+        return print("PREVIEW, nothing saved or sent.\n" + report(deals))
     (HERE / "DEALS.md").write_text(f"# Auctions under your max bid\n\n{note}\n\n" + (report(deals) or "Nothing under the limit right now.\n"))
     if fresh:
         open_issue(f"{len(fresh)} card auction{'s' if len(fresh) > 1 else ''} under your max bid", report(fresh[:25]))
