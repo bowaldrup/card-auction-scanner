@@ -140,7 +140,16 @@ def trusted(item, s):
         return False
 
 
+def horizon(s):
+    return max(s["minutes_ahead"], s.get("page_hours_ahead", 0) * 60)
+
+
+def alertable(deals, s):
+    return [d for d in deals if d["under"] and d["left"] <= s["minutes_ahead"]]
+
+
 def scan(ebay, s, watch, now):
+    """Price every auction ending within the page's window. Only alertable() ones get sent."""
     deals, stats, memo = {}, {"auctions": 0, "priced": 0, "skipped": 0, "errors": 0}, {}
 
     def soon(q):
@@ -152,13 +161,13 @@ def scan(ebay, s, watch, now):
             return []
         out = []
         lefts = [m for m in (minutes_left(i, now) for i in found) if m is not None]
-        in_time = [i for i in found if 2 < (minutes_left(i, now) or 0) <= s["minutes_ahead"]]
+        in_time = [i for i in found if 2 < (minutes_left(i, now) or 0) <= horizon(s)]
         print(f"{q!r}: {len(found)} auctions, {len(in_time)} ending in time, "
               f"{sum(bool(JUNK.search(i.get('title', ''))) for i in in_time)} lots or junk, {sum(not trusted(i, s) for i in in_time)} low-feedback sellers, "
               f"soonest {min(lefts, default=0):.0f} min, latest {max(lefts, default=0) / 60:.0f} h")
         for i in found:
             left = minutes_left(i, now)
-            if left is not None and 2 < left <= s["minutes_ahead"] and not JUNK.search(i.get("title", "")) and trusted(i, s):
+            if left is not None and 2 < left <= horizon(s) and not JUNK.search(i.get("title", "")) and trusted(i, s):
                 out.append((i, left))
         return out
 
@@ -170,8 +179,8 @@ def scan(ebay, s, watch, now):
         costs = [c for c in (money(o.get("shippingCost")) for o in item.get("shippingOptions") or []) if c is not None]
         ship = min(costs) if costs else s["default_shipping"]
         top, profit = max_bid(value, ship, s)
-        if top and bid_now <= top * s["current_bid_below_pct_of_max"] / 100:
-            deals[item["itemId"]] = {"id": item["itemId"], "title": item["title"], "url": item.get("itemWebUrl", "").split("?")[0],
+        if top:
+            deals[item["itemId"]] = {"under": bid_now <= top * s["current_bid_below_pct_of_max"] / 100, "id": item["itemId"], "title": item["title"], "url": item.get("itemWebUrl", "").split("?")[0],
                 "ends": item["itemEndDate"], "left": round(left), "bid": bid_now, "bids": item.get("bidCount", 0), "max": top,
                 "profit": profit, "value": value, "ship": ship, "ship_known": bool(costs), "basis": basis}
 
@@ -289,13 +298,14 @@ def main():
     seen_file = HERE / "seen.json"
     seen = json.loads(seen_file.read_text()) if seen_file.exists() else {}
     seen = {k: v for k, v in seen.items() if v > now.isoformat()}
-    fresh = [d for d in deals if d["id"] not in seen]
+    fresh = [d for d in alertable(deals, s) if d["id"] not in seen]
     note = (f"Checked {stats['auctions']} auctions, priced {stats['priced']} from listings, skipped {stats['skipped']} at the lookup limit, "
             f"{stats['errors']} errors, {ebay.calls} eBay calls.")
     print(note)
     if preview:
-        return print("PREVIEW, nothing saved or sent.\n" + report(deals))
-    (HERE / "DEALS.md").write_text(f"# Auctions under your max bid\n\n{note}\n\n" + (report(deals) or "Nothing under the limit right now.\n"))
+        return print("PREVIEW, nothing saved or sent.\n" + report(alertable(deals, s)))
+    (HERE / "DEALS.md").write_text(f"# Auctions under your max bid\n\n{note}\n\n" + (report([d for d in deals if d["under"]]) or "Nothing under the limit right now.\n"))
+    (HERE / "deals.json").write_text(json.dumps({"scanned": now.isoformat(timespec="seconds"), "stats": stats, "settings": s, "deals": deals}, indent=1))
     if fresh:
         open_issue(f"{len(fresh)} card auction{'s' if len(fresh) > 1 else ''} under your max bid", report(fresh[:25]))
     seen.update({d["id"]: d["ends"].replace("Z", "+00:00") for d in fresh})

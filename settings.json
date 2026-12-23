@@ -1,5 +1,6 @@
 {
   "minutes_ahead": 90,
+  "page_hours_ahead": 12,
   "searches": ["PSA 10 rookie prizm basketball", "PSA 10 rookie prizm football", "PSA 10 rookie topps chrome baseball"],
   "category_id": "261328",
   "min_value": 25,

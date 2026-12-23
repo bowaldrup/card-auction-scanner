@@ -19,7 +19,7 @@ class Fake:
     def __init__(self, a, f): self.a, self.f = a, f
     def search(self, q, buying, sort=None, limit=200): return self.a if buying == "AUCTION" else self.f
 
-def run(a, f=(), watch=()): return S.scan(Fake(a, list(f)), s, watch, NOW)[0]
+def run(a, f=(), watch=()): return S.alertable(S.scan(Fake(a, list(f)), s, watch, NOW)[0], s)
 BIN = [item(f"b{n}", T, p, buying="FIXED_PRICE") for n, p in enumerate((100, 105, 110, 120, 150))]
 
 class Tests(unittest.TestCase):
@@ -43,6 +43,9 @@ class Tests(unittest.TestCase):
             self.assertFalse(S.same_card(S.card(T), S.card(o)), o)
         for o in ("2023-24 Prizm Sam Testerson Silver RC #101 PSA GEM MT 10", "Sam Testerson Spurs 2023 Panini Prizm Silver PSA 10"):
             self.assertTrue(S.same_card(S.card(T), S.card(o)), o)
+    def test_page_lists_more_than_alerts(self):
+        d = S.scan(Fake([item("a", T, bid=90, mins=300), item("b", T, mins=9999)], BIN), s, [], NOW)[0]
+        self.assertEqual([(x["id"], x["under"]) for x in d], [("a", False)])
     def test_accents(self):
         a, b = (S.card(f"2018 Topps Chrome Ronald {n} Jr #193 PSA 10") for n in ("Acu\u00f1a", "Acuna"))
         self.assertTrue(S.same_card(a, b))

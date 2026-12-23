@@ -27,5 +27,5 @@ jobs:
           git config user.name "auction-scanner"
           git config user.email "actions@users.noreply.github.com"
           [ -f seen.json ] || exit 0
-          git add DEALS.md seen.json
+          git add DEALS.md seen.json deals.json
           git diff --cached --quiet || (git commit -m "Update deals" && git pull --rebase && git push)
