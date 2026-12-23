@@ -151,6 +151,11 @@ def scan(ebay, s, watch, now):
             print(f"Search failed for {q!r}: {e}", file=sys.stderr)
             return []
         out = []
+        lefts = [m for m in (minutes_left(i, now) for i in found) if m is not None]
+        in_time = [i for i in found if 2 < (minutes_left(i, now) or 0) <= s["minutes_ahead"]]
+        print(f"{q!r}: {len(found)} auctions, {len(in_time)} ending in time, "
+              f"{sum(bool(JUNK.search(i.get('title', ''))) for i in in_time)} lots or junk, {sum(not trusted(i, s) for i in in_time)} low-feedback sellers, "
+              f"soonest {min(lefts, default=0):.0f} min, latest {max(lefts, default=0) / 60:.0f} h")
         for i in found:
             left = minutes_left(i, now)
             if left is not None and 2 < left <= s["minutes_ahead"] and not JUNK.search(i.get("title", "")) and trusted(i, s):
@@ -201,6 +206,7 @@ def scan(ebay, s, watch, now):
         asks = [money(x.get("price")) for x in memo[q] if x["itemId"] != item["itemId"]
                 and "AUCTION" not in x.get("buyingOptions", []) and not JUNK.search(x.get("title", "")) and same_card(c, card(x["title"]))]
         asks = [a for a in asks if a]
+        print(f"{item['title']!r}: {len(memo[q])} Buy It Now results for {q!r}, {len(asks)} match")
         if len(asks) < s["min_matching_listings"]:
             continue
         stats["priced"] += 1
